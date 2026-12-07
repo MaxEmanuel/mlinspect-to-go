@@ -40,6 +40,16 @@ In order to run the latter one, you need a PostgreSQL database system running (a
 
 To also run the benchmarks in Umbra, you need an Umbra server running at port 5433.
 
+DuckDB can be used without any server: `from mlinspect.to_sql.dbms_connectors.duckdb_connector import DuckDBConnector`
+and `execute_in_sql(dbms_connector=DuckDBConnector(), mode="VIEW", materialize=True)`.
+
+## mlinspect to go: inspection in the browser with DuckDB-WASM
+`mlinspect/web` contains an interactive web interface that runs the transpiled pipelines and the bias inspection
+entirely in the browser with DuckDB-WASM: preview the tables, click on columns to mark them as sensitive and see how
+the ratio of every group changes along the pipeline as well as the runtime of different engines.
+mlinspect itself runs in the browser as well (Pyodide), so pipelines can be edited and transpiled without a server.
+Try it at https://maxemanuel.github.io/mlinspect-to-go/ or start it with `python -m mlinspect.web.server` and open http://localhost:8765, see [mlinspect/web/README.md](mlinspect/web/README.md).
+
 For more information on the functions supported w.r.t execution outsourced to DBMS, please see [here](mlinspect/monkeypatchingSQL/README.md).
 
 ## How to use mlinspect
