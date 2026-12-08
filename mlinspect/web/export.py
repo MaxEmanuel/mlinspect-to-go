@@ -86,6 +86,18 @@ SCENARIOS = {
         "sensitive": ["race", "sex"],
         "scale_keys": {},
     },
+    "taxi": {
+        "title": "NYC Taxi",
+        "description": "Predict whether a yellow cab trip in New York is tipped. A selection keeps trips with "
+                       "passengers; the inspection runtime grows with the number of sensitive columns.",
+        "code": WEB_DIR / "scenarios" / "taxi.py",
+        "data_dir": ROOT / "example_pipelines" / "taxi",
+        "files": ["yellow_tripdata_202101_head.csv"],
+        "sensitive": ["passenger_count", "payment_type"],
+        # the sensitive columns of the runtime experiment: inspection with the first 1, 2, ..., 5 of them
+        "column_sweep": ["passenger_count", "trip_distance", "PULocationID", "DOLocationID", "payment_type"],
+        "scale_keys": {},
+    },
 }
 
 MLINID = re.compile(r"mlinid(\d+)")
@@ -305,6 +317,7 @@ def transpile(code: str, data_dir: pathlib.Path, name: str = "custom", meta: Opt
         "python": code,
         "default_sensitive": (meta or {}).get("sensitive", []),
         "scale_keys": (meta or {}).get("scale_keys", {}),
+        "column_sweep": (meta or {}).get("column_sweep", []),
         "sources": sources,
         "statements": statements,
         "result_queries": result_queries,
@@ -567,6 +580,38 @@ def measure(bundle: dict, scales: List[int], engines: List[str], dsns: Dict[str,
     return out
 
 
+def measure_columns(bundle: dict, scales: List[int], engines: List[str], dsns: Dict[str, str],
+                    columns: Optional[List[str]] = None, verbose=True, modes=("view", "materialized")) -> dict:
+    """
+    Inspection runtime depending on the number of sensitive columns: the inspection runs with the first 1, 2, ...,
+    n of `columns` (default: the scenario's column_sweep). Returns {"columns": [...], "engines": {engine: {mode:
+    {scale: [ms with 1 column, ms with 2 columns, ...]}}}}; pandas (original mlinspect) is stored under every mode.
+    """
+    columns = columns or bundle.get("column_sweep") or bundle["default_sensitive"]
+    out = {"columns": columns, "engines": {}}
+    for engine in engines:
+        out["engines"][engine] = {mode: {} for mode in modes}
+        for scale in scales:
+            for mode in (modes[:1] if engine == "pandas" else modes):
+                try:
+                    runtimes = []
+                    for k in range(1, len(columns) + 1):
+                        if engine == "pandas":
+                            res = measure_pandas(bundle["name"], bundle["python"], scale, columns[:k])
+                        else:
+                            if k == 1:  # warm up
+                                replay_sql(bundle, engine, scale, columns[:k], dsns.get(engine), mode)
+                            res = replay_sql(bundle, engine, scale, columns[:k], dsns.get(engine), mode)
+                        runtimes.append(round(res["timings"]["inspection"], 2))
+                    for target in (modes if engine == "pandas" else [mode]):
+                        out["engines"][engine][target][str(scale)] = runtimes
+                    if verbose:
+                        print(f"  {bundle['name']:>14} x{scale:<4} {engine:<11} {mode:<12} columns: {runtimes}")
+                except Exception as error:  # pylint: disable=broad-except
+                    print(f"  {bundle['name']} x{scale} {engine} {mode} column sweep failed: {str(error)[:300]}")
+    return out
+
+
 # ----------------------------------------------------------------------------------------------------------------
 # Building
 # ----------------------------------------------------------------------------------------------------------------
@@ -589,16 +634,23 @@ def build_bundle(name: str, code: Optional[str] = None, with_reference=True) -> 
 def build_all(out_dir: pathlib.Path, names: List[str], scales: List[int], engines: List[str],
               dsns: Dict[str, str]):
     out_dir.mkdir(parents=True, exist_ok=True)
-    index = []
+    index_file = out_dir / "index.json"
+    # building only some scenarios keeps the bundles of the others in the index
+    old_index = json.loads(index_file.read_text())["scenarios"] if index_file.exists() else []
+    index = [entry for entry in old_index if entry["name"] not in names and (out_dir / f"{entry['name']}.json").exists()]
     for name in names:
         print(f"Building bundle '{name}' ...")
         bundle = build_bundle(name)
         if engines:
             bundle["measurements"] = measure(bundle, scales, engines, dsns)
+            if bundle["column_sweep"]:
+                bundle["measurements"]["columns"] = measure_columns(bundle, scales, engines, dsns)
         (out_dir / f"{name}.json").write_text(json.dumps(bundle, indent=1))
         index.append({"name": name, "title": bundle["title"], "description": bundle["description"],
                       "file": f"bundles/{name}.json"})
-    (out_dir / "index.json").write_text(json.dumps({"scenarios": index}, indent=1))
+    order = list(SCENARIOS)
+    index.sort(key=lambda entry: order.index(entry["name"]) if entry["name"] in order else len(order))
+    index_file.write_text(json.dumps({"scenarios": index}, indent=1))
 
 
 def build_python_package() -> bytes:

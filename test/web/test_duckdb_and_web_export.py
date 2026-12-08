@@ -68,7 +68,7 @@ def test_duckdb_backend_equals_pandas(name, sensitive, mode, materialize):
         {k: v for k, v in pandas_results.items() if k[1] != "Train Test Split"}
 
 
-@pytest.mark.parametrize("name", ["compas", "adult_simple", "healthcare"])
+@pytest.mark.parametrize("name", ["compas", "adult_simple", "healthcare", "taxi"])
 def test_bundle_replay_matches_reference(name):
     """ The engine independent inspection on top of the exported bundle reproduces mlinspect's check results. """
     bundle = export.build_bundle(name)
@@ -101,6 +101,18 @@ def test_scaled_replay_keeps_ratios():
         assert p_1["ratios"] == pytest.approx(p_3["ratios"])
         compared += 1
     assert compared >= 3
+
+
+def test_column_sweep_measurement():
+    """ Taxi: the inspection runtime for the first 1, 2, ..., 5 sensitive columns (runtime experiment). """
+    bundle = export.build_bundle("taxi", with_reference=False)
+    assert bundle["column_sweep"] == export.SCENARIOS["taxi"]["column_sweep"]
+    out = export.measure_columns(bundle, [1], ["duckdb"], {}, modes=("materialized",), verbose=False)
+    runtimes = out["engines"]["duckdb"]["materialized"]["1"]
+    assert out["columns"] == bundle["column_sweep"] and len(runtimes) == len(bundle["column_sweep"])
+    assert all(ms > 0 for ms in runtimes)
+    replay = export.replay_sql(bundle, "duckdb", 1, bundle["column_sweep"], mode="materialized")
+    assert set(replay["histograms"]) == set(bundle["column_sweep"])
 
 
 def _json_query(connection):

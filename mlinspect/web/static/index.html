@@ -70,12 +70,20 @@
   </div>
   <div class="grid">
     <div id="ratio-charts" class="charts"></div>
-    <div class="card runtime-card">
-      <div class="viz-head"><h3>Runtime per engine</h3></div>
-      <div id="engine-filter" class="filter-row"></div>
-      <div id="runtime-chart"></div>
-      <p id="runtime-note" class="note"></p>
-      <button id="measure" type="button" class="ghost live-only">Measure native engines</button>
+    <div class="side">
+      <div class="card runtime-card">
+        <div class="viz-head"><h3>Runtime per engine</h3></div>
+        <div id="engine-filter" class="filter-row"></div>
+        <div id="runtime-chart"></div>
+        <p id="runtime-note" class="note"></p>
+        <button id="measure" type="button" class="ghost live-only">Measure native engines</button>
+      </div>
+      <div class="card sweep-card" id="sweep-card" hidden>
+        <div class="viz-head"><h3>Runtime depending on the number of sensitive columns</h3></div>
+        <div id="sweep-chart"></div>
+        <p id="sweep-note" class="note"></p>
+        <button id="sweep" type="button" class="ghost">Measure in this browser</button>
+      </div>
     </div>
   </div>
 </section>

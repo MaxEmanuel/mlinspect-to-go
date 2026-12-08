@@ -14,7 +14,10 @@ inspect it without any server. No data leaves the machine.
   the inspection for it,
 * **bottom**: one figure per sensitive column showing how the ratio of every group changes along the training data
   lineage (operators that violate the threshold are flagged, a table view is available), and the runtime of the
-  engines (DuckDB-WASM in this browser, DuckDB native, PostgreSQL, Umbra, pandas/mlinspect), each selectable,
+  engines (DuckDB-WASM in this browser, DuckDB native, PostgreSQL, Umbra, pandas/mlinspect), each selectable;
+  for the NYC taxi scenario also the inspection runtime depending on the number of sensitive columns (1 to 5:
+  passenger_count, trip_distance, PULocationID, DOLocationID, payment_type), as in the runtime experiment of
+  mlinspect-SQL,
 * **Edit / Add CSV… / Transpile & run**: change the pipeline or write a new one over your own CSV files; mlinspect
   transpiles it in the browser (first use loads Python, pandas and scikit-learn, about 40 MB, once),
 * **top**: scenario, execution mode (lazy views vs. materialized intermediate results, as in mlinspect-SQL), data
@@ -48,7 +51,7 @@ DuckDB-WASM and Pyodide are loaded from jsDelivr. For offline use ("to go") run 
 | `static/js/dialect.js` | the dialect rewriting for DuckDB-WASM (mirror of the connector) |
 | `browser.py`, `static/js/pyodide-worker.js`, `static/js/transpiler.js` | mlinspect in the browser: a web worker runs Pyodide with pandas, scikit-learn and the mlinspect package (`/py/mlinspect.zip`, see `export.build_python_package`) and opens DuckDB-WASM with its synchronous bindings; the unchanged transpiler sends every statement through `browser.JsonConnection` to DuckDB-WASM and returns a bundle |
 | `server.py` | optional live server (standard library only): `/api/transpile`, `/api/measure`, `/py/mlinspect.zip` |
-| `scenarios/*.py` | the demonstration pipelines (healthcare, COMPAS, adult simple/complex) |
+| `scenarios/*.py` | the demonstration pipelines (healthcare, COMPAS, adult simple/complex, NYC taxi) |
 
 Rebuild the bundles (and the native measurements) with
 
@@ -62,6 +65,9 @@ python -m mlinspect.web.export --scales 1 10 100 [--postgres DSN] [--umbra DSN]
   1.7, NumPy 2.2); the package works with these as well as with the versions of `requirements`. Pipelines must read
   their data from CSV files; the one-hot encoding of mlinspect-SQL does not support NULL values (impute first).
 
+* The NYC taxi scenario reads the first 20,000 trips of the TLC yellow taxi trip records of January 2021
+  (`example_pipelines/taxi`, converted from the official Parquet file). The original runtime experiment only read and
+  filtered the data; the scenario adds a tip prediction so that the lineage reaches the training data.
 * The healthcare scenario uses a logistic regression instead of the Keras network of `example_pipelines/healthcare`
   (model training is not part of the browser runtime, and TensorFlow is not needed).
 * The transpiled `train_test_split` now orders by a hash of the lineage columns: deterministic for views (which are

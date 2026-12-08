@@ -133,6 +133,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .bottom-head h2 { font-size: 15px; margin: 0; }
 .meta { color: var(--text-secondary); font-size: 12px; }
 .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.side { display: grid; gap: 16px; min-width: 0; }
 .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
 .card { padding: 12px 14px; min-width: 0; }
 .empty-card p { color: var(--text-secondary); margin: 30px 10px; text-align: center; }

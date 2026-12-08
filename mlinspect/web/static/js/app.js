@@ -2,7 +2,7 @@
 import { initDuckDB } from './duckdb.js';
 import { COMPAT_MACROS, loadStatements, materialize, toDuckDB } from './dialect.js';
 import { computeHistograms, evaluate } from './inspection.js';
-import { ColorRegistry, fmtMs, ratioChart, runtimeChart } from './charts.js';
+import { ColorRegistry, SERIES, fmtMs, ratioChart, runtimeChart, sweepChart } from './charts.js';
 import { CodeView, highlightPython, highlightSql as sqlToHtml } from './code.js';
 import { BrowserTranspiler } from './transpiler.js';
 
@@ -44,6 +44,9 @@ const state = {
   chartView: 'change',
   queries: 0,
   uploads: new Map(), // CSV files added by the user: name -> {file, url}
+  sweep: {}, // `${scenario}|${mode}|${scale}` -> inspection ms with the first 1, 2, ... sweep columns (this browser)
+  liveSweep: {}, // engine -> mode -> scale -> [ms] (measured by the server)
+  sweepScale: 'linear',
 };
 
 // mlinspect itself (Python) runs in a web worker with Pyodide; started on first use
@@ -105,7 +108,8 @@ function bindControls() {
   $('#transpile').addEventListener('click', transpileEdited);
   $('#upload').addEventListener('change', addUploads);
   $('#measure').addEventListener('click', measureNative);
-  window.addEventListener('resize', debounce(() => { renderInspection(false); renderRuntime(); }, 150));
+  $('#sweep').addEventListener('click', () => measureSweep());
+  window.addEventListener('resize', debounce(() => { renderInspection(false); renderRuntime(); renderSweep(); }, 150));
 }
 
 function debounce(fn, ms) {
@@ -128,6 +132,7 @@ function setBundle(bundle, resetSensitive) {
   if (resetSensitive) {
     state.sensitive = new Set(bundle.default_sensitive);
     state.liveMeasurements = {};
+    state.liveSweep = {};
   } else {
     const all = new Set(bundle.sources.flatMap((s) => s.columns));
     state.sensitive = new Set([...state.sensitive].filter((c) => all.has(c)));
@@ -142,6 +147,7 @@ function setBundle(bundle, resetSensitive) {
   renderTableTabs();
   renderSensitiveChips();
   renderEngineFilter();
+  renderSweep();
 }
 
 // ------------------------------------------------------------------------------------------------ execution
@@ -175,6 +181,7 @@ async function runPipeline() {
     state.wasm[key()] = timings;
     await runInspection();
     await renderTable();
+    if (sweepColumns().length && !state.sweep[key()]) await measureSweep(false);
   } catch (e) {
     console.error(e);
     if (/Out of Memory/i.test(e.message)) {
@@ -424,6 +431,7 @@ function renderEngineFilter() {
     cb.addEventListener('change', () => {
       if (cb.checked) state.enabled.add(cb.value); else state.enabled.delete(cb.value);
       renderRuntime();
+      renderSweep();
     });
   }
 }
@@ -458,6 +466,64 @@ function renderRuntime() {
   runtimeChart($('#runtime-chart'), rows, { phases: PHASES });
   $('#runtime-note').textContent = `${state.mode === 'materialized' ? 'Materialized intermediate results' : 'Views (lazy evaluation)'}, `
     + `data ×${state.scale}. Native engines replay the same SQL (pandas: original mlinspect).`;
+}
+
+// ------------------------------------------------------------------------------------------------ column sweep
+/** The sensitive columns of the runtime experiment (taxi scenario), added one after the other. */
+const sweepColumns = () => state.bundle?.column_sweep || [];
+
+/** Inspection runtime in DuckDB-WASM with the first 1, 2, ..., n sweep columns (median of three runs). */
+async function measureSweep(manageBusy = true) {
+  const columns = sweepColumns();
+  if (!state.loaded || !columns.length || (manageBusy && state.busy)) return;
+  const btn = $('#sweep');
+  btn.disabled = true;
+  if (manageBusy) setBusy(true, 'Measuring…');
+  const k0 = key();
+  try {
+    const runtimes = [];
+    for (let k = 1; k <= columns.length; k += 1) {
+      const runs = [];
+      for (let r = 0; r < 3; r += 1) {
+        const t0 = performance.now();
+        await computeHistograms(state.bundle, columns.slice(0, k), (sql) => state.engine.query(sql));
+        runs.push(performance.now() - t0);
+      }
+      runtimes.push(runs.sort((a, b) => a - b)[1]);
+      state.sweep[k0] = [...runtimes];
+      renderSweep();
+    }
+  } catch (e) {
+    console.error(e);
+    setStatus(`Error: ${esc(e.message)}`, 'error');
+  } finally {
+    btn.disabled = false;
+    if (manageBusy) setBusy(false);
+  }
+}
+
+function renderSweep() {
+  const columns = sweepColumns();
+  $('#sweep-card').hidden = !columns.length;
+  if (!columns.length) return;
+  const scale = String(state.scale);
+  const series = [];
+  const pre = state.bundle.measurements?.columns;
+  ENGINES.forEach((e, i) => {
+    if (!state.enabled.has(e.key)) return;
+    const values = e.key === 'wasm' ? state.sweep[key()]
+      : state.liveSweep[e.key]?.[state.mode]?.[scale] || pre?.engines?.[e.key]?.[state.mode]?.[scale];
+    if (values) {
+      series.push({ label: e.label, color: SERIES[i], values: columns.map((_, k) => values[k] ?? null) });
+    }
+  });
+  sweepChart($('#sweep-chart'), columns, series, { scale: state.sweepScale,
+    onScale: (v) => { state.sweepScale = v; renderSweep(); } });
+  const m = state.bundle.measurements;
+  $('#sweep-note').textContent = `${state.mode === 'materialized' ? 'Materialized' : 'Views'}, data ×${state.scale}: `
+    + 'histograms of the first k columns along the training data lineage; the browser takes the median of three runs'
+    + `${pre ? `, native engines pre-measured on ${m.machine} (${m.date.slice(0, 10)})` : ''}`
+    + '. pandas: overhead of the original mlinspect.';
 }
 
 // ------------------------------------------------------------------------------------------------ edit + transpile
@@ -513,7 +579,7 @@ async function transpileEdited() {
       const files = new Map(old.sources.map((s) => [s.file, { name: s.file, url: new URL(s.url, location.href).href }]));
       for (const [name, u] of state.uploads) files.set(name, { name, url: u.url });
       const meta = { title: old.title, description: old.description, sensitive: old.default_sensitive,
-        scale_keys: old.scale_keys };
+        scale_keys: old.scale_keys, column_sweep: old.column_sweep || [] };
       bundle = await transpiler.transpile(old.name, code, meta, [...files.values()]);
       for (const source of bundle.sources) {
         const upload = state.uploads.get(source.file);
@@ -522,6 +588,9 @@ async function transpileEdited() {
       }
     }
     const edited = code !== old.python || bundle.sources.some((src) => state.uploads.has(src.file));
+    const columns = new Set(bundle.sources.flatMap((src) => src.columns));
+    bundle.column_sweep = (bundle.column_sweep || []).filter((c) => columns.has(c));
+    for (const k of Object.keys(state.sweep)) if (k.startsWith(`${old.name}|`)) delete state.sweep[k];
     // native measurements and reference results belong to the original pipeline
     bundle.measurements = edited ? null : old.measurements;
     bundle.reference = edited ? [] : old.reference;
@@ -529,6 +598,7 @@ async function transpileEdited() {
       bundle.description = `Your pipeline, transpiled by mlinspect ${bundle.transpiled_in === 'browser'
         ? 'in this browser (Python with Pyodide)' : 'on the server'} in ${fmtMs(bundle.transpile_ms)}.`;
       state.liveMeasurements = {};
+      state.liveSweep = {};
     }
     document.body.classList.remove('editing');
     $('#edit').textContent = 'Edit';
@@ -555,7 +625,7 @@ async function measureNative() {
   try {
     const res = await fetch('api/measure', { method: 'POST', body: JSON.stringify({
       scenario: state.bundle.name, bundle: state.bundle, scale: state.scale, mode: state.mode,
-      sensitive: [...state.sensitive], engines: state.live.engines }) });
+      sensitive: [...state.sensitive], engines: state.live.engines, column_sweep: sweepColumns() }) });
     const out = await res.json();
     if (!res.ok) throw new Error(out.error);
     for (const [engine, modes] of Object.entries(out.engines)) {
@@ -567,7 +637,17 @@ async function measureNative() {
         }
       }
     }
+    for (const [engine, modes] of Object.entries(out.columns?.engines || {})) {
+      for (const [mode, scales] of Object.entries(modes)) {
+        for (const [scale, values] of Object.entries(scales)) {
+          state.liveSweep[engine] ??= {};
+          state.liveSweep[engine][mode] ??= {};
+          state.liveSweep[engine][mode][scale] = values;
+        }
+      }
+    }
     renderRuntime();
+    renderSweep();
   } catch (e) {
     alert(`Measurement failed: ${e.message}`);
   } finally {

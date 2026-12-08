@@ -15,7 +15,7 @@ function el(name, attrs = {}, parent = null) {
 const fmtPct = (v) => `${(v * 100).toFixed(1)}%`;
 const fmtChange = (v) => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
 export const fmtMs = (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)} s` : v >= 1000 ? `${(v / 1000).toFixed(2)} s`
-  : `${Math.round(v)} ms`);
+  : v > 0 && v < 10 ? `${+v.toFixed(1)} ms` : `${Math.round(v)} ms`);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------------------------------------------------------- tooltip
@@ -291,5 +291,109 @@ export function runtimeChart(container, rows, { phases }) {
     });
     const t = el('text', { x: x(acc) + 6, y: cy + 4, class: 'value-label' }, svg);
     t.textContent = fmtMs(totalOf(r));
+  });
+}
+
+/**
+ * Inspection runtime depending on the number of sensitive columns: one line per engine.
+ * columns: the sensitive columns in the order they are added; series: [{label, color, values: [ms | null], note}]
+ * (values[k] = runtime with the first k + 1 columns).
+ */
+export function sweepChart(container, columns, series, { scale = 'linear', onScale } = {}) {
+  container.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'viz-head';
+  head.innerHTML = '<span class="meta">inspection runtime</span>'
+    + '<span class="seg" role="group" aria-label="y axis">'
+    + `<button type="button" data-scale="linear" class="${scale === 'linear' ? 'active' : ''}">linear</button>`
+    + `<button type="button" data-scale="log" class="${scale === 'log' ? 'active' : ''}" title="logarithmic y axis: engines that differ by orders of magnitude">log</button></span>`
+    + '<button class="link table-toggle" type="button">Table</button>';
+  container.appendChild(head);
+  for (const b of head.querySelectorAll('.seg button')) b.addEventListener('click', () => onScale && onScale(b.dataset.scale));
+  const visible = series.filter((s) => s.values.some((v) => v !== null && v !== undefined));
+  if (visible.length > 1) legend(container, visible.map((s) => ({ label: s.label, color: s.color })));
+  if (!visible.length) {
+    container.insertAdjacentHTML('beforeend', '<p class="viz-empty">No measurement yet.</p>');
+    return;
+  }
+  const W = Math.max(container.clientWidth || 360, 300);
+  const H = 210;
+  const m = { top: 14, right: 16, bottom: 44, left: 54 };
+  const iw = W - m.left - m.right;
+  const ih = H - m.top - m.bottom;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, class: 'viz', role: 'img',
+    'aria-label': 'Inspection runtime depending on the number of sensitive columns' }, container);
+  const values = visible.flatMap((s) => s.values.filter((v) => v !== null && v !== undefined));
+  const n = columns.length;
+  const x = (i) => m.left + (n === 1 ? iw / 2 : (i * iw) / (n - 1));
+  let y;
+  let ticks;
+  if (scale === 'log') {
+    const lo = 10 ** Math.floor(Math.log10(Math.max(Math.min(...values), 0.1)));
+    const hi = 10 ** Math.ceil(Math.log10(Math.max(...values, lo * 10)));
+    y = (v) => m.top + ih - ((Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) * ih;
+    ticks = [];
+    for (let v = lo; v <= hi * 1.0001; v *= 10) ticks.push(v);
+  } else {
+    const maxY = niceMax(Math.max(...values) * 1.05);
+    y = (v) => m.top + ih - (v / maxY) * ih;
+    ticks = [0, 1, 2, 3, 4].map((k) => (maxY * k) / 4);
+  }
+  ticks.forEach((v, k) => {
+    el('line', { x1: m.left, x2: W - m.right, y1: y(v), y2: y(v), class: k === 0 ? 'axis' : 'grid' }, svg);
+    const t = el('text', { x: m.left - 6, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, svg);
+    t.textContent = fmtMs(v);
+  });
+  columns.forEach((c, i) => {
+    const t = el('text', { x: x(i), y: H - m.bottom + 16, class: 'tick', 'text-anchor': 'middle' }, svg);
+    t.textContent = String(i + 1);
+    const t2 = el('text', { x: x(i), y: H - m.bottom + 30, class: 'tick minor', 'text-anchor': 'middle' }, svg);
+    t2.textContent = `+${c.length > 12 ? `${c.slice(0, 11)}…` : c}`;
+  });
+  for (const s of visible) {
+    const pts = s.values.map((v, i) => [i, v]).filter(([, v]) => v !== null && v !== undefined);
+    el('path', { d: pts.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(''),
+      class: 'series-line', style: `stroke: var(${s.color})` }, svg);
+  }
+  for (const s of visible) {
+    s.values.forEach((v, i) => {
+      if (v === null || v === undefined) return;
+      el('circle', { cx: x(i), cy: y(v), r: 4, class: 'series-dot', style: `fill: var(${s.color})` }, svg);
+    });
+  }
+  // direct label: the single series is named by its value at the last point
+  if (visible.length === 1) {
+    const s = visible[0];
+    const last = s.values.length - 1;
+    if (s.values[last] !== null && s.values[last] !== undefined) {
+      const t = el('text', { x: x(last) - 6, y: y(s.values[last]) - 9, class: 'direct-label', 'text-anchor': 'end' }, svg);
+      t.textContent = `${s.label}: ${fmtMs(s.values[last])}`;
+    }
+  }
+  const band = n === 1 ? iw : iw / (n - 1);
+  const cross = el('line', { y1: m.top, y2: m.top + ih, class: 'crosshair', visibility: 'hidden' }, svg);
+  columns.forEach((c, i) => {
+    const hit = el('rect', { x: x(i) - band / 2, y: m.top, width: band, height: ih + 34, class: 'hit' }, svg);
+    hit.addEventListener('mousemove', (evt) => {
+      cross.setAttribute('x1', x(i));
+      cross.setAttribute('x2', x(i));
+      cross.setAttribute('visibility', 'visible');
+      showTip(evt, `<div class="tt-title">${i + 1} sensitive column${i ? 's' : ''}</div><table>`
+        + visible.map((s) => `<tr><td><i class="dot" style="--c: var(${s.color})"></i>${esc(s.label)}</td>`
+          + `<td class="num">${s.values[i] !== null && s.values[i] !== undefined ? fmtMs(s.values[i]) : '–'}</td></tr>`).join('')
+        + `</table><div class="tt-foot">${columns.slice(0, i + 1).map(esc).join(', ')}</div>`);
+    });
+    hit.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  });
+  const table = document.createElement('div');
+  table.className = 'viz-table';
+  table.hidden = true;
+  table.innerHTML = `<table><thead><tr><th>Columns</th>${visible.map((s) => `<th class="num">${esc(s.label)}</th>`).join('')}</tr></thead><tbody>`
+    + columns.map((c, i) => `<tr><td>${i + 1} (+${esc(c)})</td>${visible.map((s) => `<td class="num">${s.values[i] !== null && s.values[i] !== undefined ? fmtMs(s.values[i]) : '–'}</td>`).join('')}</tr>`).join('')
+    + '</tbody></table>';
+  container.appendChild(table);
+  head.querySelector('.table-toggle').addEventListener('click', () => {
+    table.hidden = !table.hidden;
+    svg.style.display = table.hidden ? '' : 'none';
   });
 }

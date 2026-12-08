@@ -7,7 +7,8 @@ It serves the static web app (which runs the pipelines in DuckDB-WASM inside the
 
     GET  /api/info        -> server capabilities (available native engines)
     POST /api/transpile   -> {"scenario": name, "code": python} => pipeline bundle of the (edited) code
-    POST /api/measure     -> {"scenario", "code"?, "scale", "mode", "sensitive", "engines"} => native runtimes
+    POST /api/measure     -> {"scenario", "code"?, "scale", "mode", "sensitive", "engines", "column_sweep"?}
+                             => native runtimes (and the inspection runtime per number of sensitive columns)
 
 Without the server the app still works as a static site with the pre-built bundles (see export.py).
 """
@@ -92,6 +93,10 @@ class Handler(SimpleHTTPRequestHandler):
                     result = export.measure(bundle, [int(request.get("scale", 1))], engines, CONFIG["dsns"],
                                             sensitive=request.get("sensitive") or None,
                                             modes=(request.get("mode", "view"),))
+                    if request.get("column_sweep"):
+                        result["columns"] = export.measure_columns(
+                            bundle, [int(request.get("scale", 1))], engines, CONFIG["dsns"],
+                            columns=request["column_sweep"], modes=(request.get("mode", "view"),))
                 return self._json(result)
             return self._json({"error": "unknown endpoint"}, 404)
         except Exception as error:  # pylint: disable=broad-except
