@@ -1781,7 +1781,46 @@
       "inspection": 211.85
      }
     }
+   },
+   "postgresql": {
+    "view": {
+     "1": {
+      "load": 47.05,
+      "pipeline": 75.37,
+      "inspection": 43.25
+     },
+     "10": {
+      "load": 407.16,
+      "pipeline": 573.22,
+      "inspection": 380.26
+     },
+     "100": {
+      "load": 3471.74,
+      "pipeline": 5372.09,
+      "inspection": 4703.21
+     }
+    },
+    "materialized": {
+     "1": {
+      "load": 44.1,
+      "pipeline": 188.88,
+      "inspection": 26.14
+     },
+     "10": {
+      "load": 382.13,
+      "pipeline": 1610.16,
+      "inspection": 338.77
+     },
+     "100": {
+      "load": 3399.71,
+      "pipeline": 16048.97,
+      "inspection": 3317.77
+     }
+    }
    }
+  },
+  "versions": {
+   "postgresql": "16.15"
   }
  }
 }
