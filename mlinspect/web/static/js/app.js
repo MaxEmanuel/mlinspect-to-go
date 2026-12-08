@@ -3,7 +3,7 @@ import { initDuckDB } from './duckdb.js';
 import { COMPAT_MACROS, loadStatements, materialize, toDuckDB } from './dialect.js';
 import { computeHistograms, evaluate } from './inspection.js';
 import { ColorRegistry, fmtMs, ratioChart, runtimeChart } from './charts.js';
-import { CodeView, highlightPython } from './code.js';
+import { CodeView, highlightPython, highlightSql as sqlToHtml } from './code.js';
 import { BrowserTranspiler } from './transpiler.js';
 
 const ENGINES = [
@@ -398,15 +398,15 @@ function renderSql() {
     + 'shown in the DuckDB dialect (rewritten on the fly from PostgreSQL)</div>');
   for (const source of bundle.sources) {
     blocks.push(`<div class="sql-block" data-view="${source.view}"><div class="sql-comment">-- L${source.line} read_csv: ${esc(source.file)}</div>`
-      + `${loadStatements(source, 1).map((s) => esc(s) + ';').join('\n')}</div>`);
+      + `${loadStatements(source, 1).map((s) => sqlToHtml(s) + ';').join('\n')}</div>`);
   }
   for (const stmt of bundle.statements) {
     const step = lines.get(stmt.view);
     const comment = step ? `<div class="sql-comment">-- ${esc(step.label)}</div>` : '';
-    blocks.push(`<div class="sql-block" data-view="${stmt.view}">${comment}${esc(toDuckDB(stmt.sql))};</div>`);
+    blocks.push(`<div class="sql-block" data-view="${stmt.view}">${comment}${sqlToHtml(toDuckDB(stmt.sql))};</div>`);
   }
   blocks.push('<div class="sql-comment">-- results handed over to scikit-learn</div>');
-  for (const q of bundle.result_queries) blocks.push(`<div class="sql-block">${esc(toDuckDB(q))};</div>`);
+  for (const q of bundle.result_queries) blocks.push(`<div class="sql-block">${sqlToHtml(toDuckDB(q))};</div>`);
   $('#sql').innerHTML = blocks.join('');
 }
 

@@ -91,6 +91,7 @@ body.live .live-only { display: inline-flex !important; gap: 6px; margin-bottom:
 .tok-keyword { color: var(--code-keyword); } .tok-string { color: var(--code-string); }
 .tok-number { color: var(--code-number); } .tok-comment { color: var(--code-comment); font-style: italic; }
 .tok-call { color: var(--code-call); }
+.tok-ident { color: var(--text-primary); } .tok-lineage { color: var(--code-call); font-style: italic; }
 .editor { border: 0; resize: none; padding: 8px 14px; background: var(--surface-1); color: var(--text-primary); outline: none; white-space: pre; }
 body.editing #python { display: none; }
 .edit-controls { display: inline-flex; gap: 6px; margin-bottom: 6px; align-items: center; }
