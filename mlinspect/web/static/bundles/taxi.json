@@ -1,0 +1,1027 @@
+{
+ "format": "mlinspect-bundle/1",
+ "name": "taxi",
+ "title": "NYC Taxi",
+ "description": "Predict whether a yellow cab trip in New York is tipped. A selection keeps trips with passengers; the inspection runtime grows with the number of sensitive columns.",
+ "python": "\"\"\"Predicting whether a taxi trip is tipped (NYC yellow taxi trips, January 2021)\"\"\"\nimport pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n\ntaxi = pd.read_csv(\"yellow_tripdata_202101_head.csv\", na_values='?')\ntaxi = taxi[(taxi['passenger_count'] >= 1)]\ntaxi['tipped'] = taxi['tip_amount'] > 0\n\ntrain_data, test_data = train_test_split(taxi)\ntrain_labels = train_data['tipped']\ntest_labels = test_data['tipped']\n\nfeaturisation = ColumnTransformer(transformers=[\n    (\"categorical\", OneHotEncoder(handle_unknown='ignore'), ['VendorID', 'RatecodeID']),\n    (\"numeric\", StandardScaler(), ['trip_distance', 'fare_amount'])\n])\npipeline = Pipeline([\n    ('features', featurisation),\n    ('classifier', LogisticRegression())\n])\npipeline.fit(train_data, train_labels)\nprint(pipeline.score(test_data, test_labels))\n",
+ "default_sensitive": [
+  "passenger_count",
+  "payment_type"
+ ],
+ "scale_keys": {},
+ "column_sweep": [
+  "passenger_count",
+  "trip_distance",
+  "PULocationID",
+  "DOLocationID",
+  "payment_type"
+ ],
+ "sources": [
+  {
+   "op_id": 0,
+   "table": "yellow_tripdata_202101_head_1_mlinid0",
+   "view": "yellow_tripdata_202101_head_1_mlinid0_ctid",
+   "tracking_col": "yellow_tripdata_202101_head_1_mlinid0_ctid",
+   "file": "yellow_tripdata_202101_head.csv",
+   "url": "data/taxi/yellow_tripdata_202101_head.csv",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge"
+   ],
+   "load_sql": [
+    "CREATE TABLE yellow_tripdata_202101_head_1_mlinid0 (\n\t\"VendorID\" INT,\n\t\"tpep_pickup_datetime\" VARCHAR(100),\n\t\"tpep_dropoff_datetime\" VARCHAR(100),\n\t\"passenger_count\" INT,\n\t\"trip_distance\" FLOAT,\n\t\"RatecodeID\" INT,\n\t\"store_and_fwd_flag\" VARCHAR(100),\n\t\"PULocationID\" INT,\n\t\"DOLocationID\" INT,\n\t\"payment_type\" INT,\n\t\"fare_amount\" FLOAT,\n\t\"extra\" FLOAT,\n\t\"mta_tax\" FLOAT,\n\t\"tip_amount\" FLOAT,\n\t\"tolls_amount\" FLOAT,\n\t\"improvement_surcharge\" FLOAT,\n\t\"total_amount\" FLOAT,\n\t\"congestion_surcharge\" FLOAT,\n\tindex_mlinspect SERIAL PRIMARY KEY\n)",
+    "COPY yellow_tripdata_202101_head_1_mlinid0(\"VendorID\", \"tpep_pickup_datetime\", \"tpep_dropoff_datetime\", \"passenger_count\", \"trip_distance\", \"RatecodeID\", \"store_and_fwd_flag\", \"PULocationID\", \"DOLocationID\", \"payment_type\", \"fare_amount\", \"extra\", \"mta_tax\", \"tip_amount\", \"tolls_amount\", \"improvement_surcharge\", \"total_amount\", \"congestion_surcharge\") FROM 'yellow_tripdata_202101_head.csv' WITH (DELIMITER ',', NULL '?', FORMAT CSV, HEADER TRUE)"
+   ],
+   "line": 9,
+   "scaled_load_sql": "INSERT INTO yellow_tripdata_202101_head_1_mlinid0 (\"VendorID\", \"tpep_pickup_datetime\", \"tpep_dropoff_datetime\", \"passenger_count\", \"trip_distance\", \"RatecodeID\", \"store_and_fwd_flag\", \"PULocationID\", \"DOLocationID\", \"payment_type\", \"fare_amount\", \"extra\", \"mta_tax\", \"tip_amount\", \"tolls_amount\", \"improvement_surcharge\", \"total_amount\", \"congestion_surcharge\") SELECT TRY_CAST(NULLIF(c0, '') AS INTEGER), c1, c2, TRY_CAST(NULLIF(c3, '') AS INTEGER), TRY_CAST(NULLIF(c4, '') AS DOUBLE), TRY_CAST(NULLIF(c5, '') AS INTEGER), c6, TRY_CAST(NULLIF(c7, '') AS INTEGER), TRY_CAST(NULLIF(c8, '') AS INTEGER), TRY_CAST(NULLIF(c9, '') AS INTEGER), TRY_CAST(NULLIF(c10, '') AS DOUBLE), TRY_CAST(NULLIF(c11, '') AS DOUBLE), TRY_CAST(NULLIF(c12, '') AS DOUBLE), TRY_CAST(NULLIF(c13, '') AS DOUBLE), TRY_CAST(NULLIF(c14, '') AS DOUBLE), TRY_CAST(NULLIF(c15, '') AS DOUBLE), TRY_CAST(NULLIF(c16, '') AS DOUBLE), TRY_CAST(NULLIF(c17, '') AS DOUBLE) FROM read_csv('yellow_tripdata_202101_head.csv', delim=',', header=true, nullstr='?', quote='\"', escape='\"', columns={'c0': 'VARCHAR', 'c1': 'VARCHAR', 'c2': 'VARCHAR', 'c3': 'VARCHAR', 'c4': 'VARCHAR', 'c5': 'VARCHAR', 'c6': 'VARCHAR', 'c7': 'VARCHAR', 'c8': 'VARCHAR', 'c9': 'VARCHAR', 'c10': 'VARCHAR', 'c11': 'VARCHAR', 'c12': 'VARCHAR', 'c13': 'VARCHAR', 'c14': 'VARCHAR', 'c15': 'VARCHAR', 'c16': 'VARCHAR', 'c17': 'VARCHAR'}, auto_detect=false) src, range({SCALE}) rep(r)"
+  }
+ ],
+ "statements": [
+  {
+   "view": "yellow_tripdata_202101_head_1_mlinid0_ctid",
+   "op_id": 0,
+   "sql": "CREATE VIEW yellow_tripdata_202101_head_1_mlinid0_ctid AS (\n\tSELECT *, ctid AS yellow_tripdata_202101_head_1_mlinid0_ctid\n\tFROM yellow_tripdata_202101_head_1_mlinid0\n)"
+  },
+  {
+   "view": "block_mlinid1_2",
+   "op_id": 1,
+   "sql": "CREATE VIEW block_mlinid1_2 AS (\n\tSELECT \"passenger_count\", yellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect\n\tFROM yellow_tripdata_202101_head_1_mlinid0_ctid\n)"
+  },
+  {
+   "view": "block_mlinid2_4",
+   "op_id": 2,
+   "sql": "CREATE VIEW block_mlinid2_4 AS (\n\tSELECT \"passenger_count\" >= 1 AS op_3, yellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect\n\tFROM yellow_tripdata_202101_head_1_mlinid0_ctid\n)"
+  },
+  {
+   "view": "block_mlinid3_5",
+   "op_id": 3,
+   "sql": "CREATE VIEW block_mlinid3_5 AS (\n\tSELECT * \n\tFROM yellow_tripdata_202101_head_1_mlinid0_ctid \n\tWHERE \"passenger_count\" >= 1\n)"
+  },
+  {
+   "view": "block_mlinid4_6",
+   "op_id": 4,
+   "sql": "CREATE VIEW block_mlinid4_6 AS (\n\tSELECT \"tip_amount\", yellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect\n\tFROM block_mlinid3_5\n)"
+  },
+  {
+   "view": "block_mlinid5_8",
+   "op_id": 5,
+   "sql": "CREATE VIEW block_mlinid5_8 AS (\n\tSELECT \"tip_amount\" > 0 AS op_7, yellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect\n\tFROM block_mlinid3_5\n)"
+  },
+  {
+   "view": "block_mlinid6_9",
+   "op_id": 6,
+   "sql": "CREATE VIEW block_mlinid6_9 AS (\n\tSELECT *, \"tip_amount\" > 0 AS tipped\n\tFROM block_mlinid3_5\n)"
+  },
+  {
+   "view": "block_train_split_mlinid7_10",
+   "op_id": 7,
+   "sql": "CREATE VIEW block_train_split_mlinid7_10 AS (\n\tWITH row_num_mlinspect_split AS(\n\t\tSELECT *, (ROW_NUMBER() OVER(ORDER BY md5(CONCAT_WS('_', CAST(yellow_tripdata_202101_head_1_mlinid0_ctid AS VARCHAR))))) AS row_number_mlinspect\n\t\tFROM block_mlinid6_9\n\t)\n\tSELECT *\n\tFROM row_num_mlinspect_split\n\tWHERE row_number_mlinspect < 0.75 * (SELECT COUNT(*) FROM block_mlinid6_9)\n)"
+  },
+  {
+   "view": "block_test_split_mlinid7_11",
+   "op_id": 7,
+   "sql": "CREATE VIEW block_test_split_mlinid7_11 AS (\n\tWITH row_num_mlinspect_split AS(\n\t\tSELECT *, (ROW_NUMBER() OVER(ORDER BY md5(CONCAT_WS('_', CAST(yellow_tripdata_202101_head_1_mlinid0_ctid AS VARCHAR))))) AS row_number_mlinspect\n\t\tFROM block_mlinid6_9\n\t)\n\tSELECT *\n\tFROM row_num_mlinspect_split\n\tWHERE row_number_mlinspect >= 0.75 * (SELECT COUNT(*) FROM block_mlinid6_9)\n)"
+  },
+  {
+   "view": "block_mlinid9_12",
+   "op_id": 9,
+   "sql": "CREATE VIEW block_mlinid9_12 AS (\n\tSELECT \"tipped\", yellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect\n\tFROM block_train_split_mlinid7_10\n)"
+  },
+  {
+   "view": "block_mlinid10_13",
+   "op_id": 10,
+   "sql": "CREATE VIEW block_mlinid10_13 AS (\n\tSELECT \"tipped\", yellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect\n\tFROM block_test_split_mlinid7_11\n)"
+  },
+  {
+   "view": "block_one_hot_fit_14_15",
+   "op_id": null,
+   "sql": "CREATE VIEW block_one_hot_fit_14_15 AS (\n\tSELECT \"VendorID\", \n\t(array_fill(0, ARRAY[\"rank\" - 1]) || 1 ) || array_fill(0, ARRAY[ CAST((select COUNT(distinct(\"VendorID\")) FROM block_train_split_mlinid7_10) AS int) - (\"rank\")]) AS \"VendorID_one_hot\" \n\t\tFROM (\n\t\tSELECT \"VendorID\", CAST(ROW_NUMBER() OVER() AS int) AS \"rank\" \n\t\tFROM (SELECT distinct(\"VendorID\") FROM block_train_split_mlinid7_10) oh\n\t) one_hot_help\n)"
+  },
+  {
+   "view": "block_one_hot_fit_16_17",
+   "op_id": null,
+   "sql": "CREATE VIEW block_one_hot_fit_16_17 AS (\n\tSELECT \"RatecodeID\", \n\t(array_fill(0, ARRAY[\"rank\" - 1]) || 1 ) || array_fill(0, ARRAY[ CAST((select COUNT(distinct(\"RatecodeID\")) FROM block_train_split_mlinid7_10) AS int) - (\"rank\")]) AS \"RatecodeID_one_hot\" \n\t\tFROM (\n\t\tSELECT \"RatecodeID\", CAST(ROW_NUMBER() OVER() AS int) AS \"rank\" \n\t\tFROM (SELECT distinct(\"RatecodeID\") FROM block_train_split_mlinid7_10) oh\n\t) one_hot_help\n)"
+  },
+  {
+   "view": "block_onehot_mlinid12_18",
+   "op_id": 12,
+   "sql": "CREATE VIEW block_onehot_mlinid12_18 AS (\n\tSELECT \n\t\t\"VendorID_one_hot\" AS \"VendorID\",\n\t\t\"trip_distance\",\n\t\t\"RatecodeID_one_hot\" AS \"RatecodeID\",\n\t\t\"fare_amount\",\n\t\tyellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect \n\tFROM block_one_hot_fit_14_15, block_one_hot_fit_16_17, block_train_split_mlinid7_10\n\tWHERE\n\t \tblock_train_split_mlinid7_10.\"VendorID\" = block_one_hot_fit_14_15.\"VendorID\" AND \n\t\tblock_train_split_mlinid7_10.\"RatecodeID\" = block_one_hot_fit_16_17.\"RatecodeID\"\n)"
+  },
+  {
+   "view": "block_std_scalar_fit_19_std_avg_20",
+   "op_id": null,
+   "sql": "CREATE VIEW block_std_scalar_fit_19_std_avg_20 AS (\n\tSELECT (SELECT AVG(\"trip_distance\") FROM block_train_split_mlinid7_10) AS avg_col_std_scal,(SELECT STDDEV_POP(\"trip_distance\") FROM block_train_split_mlinid7_10) AS std_dev_col_std_scal\n)"
+  },
+  {
+   "view": "block_std_scalar_fit_21_std_avg_22",
+   "op_id": null,
+   "sql": "CREATE VIEW block_std_scalar_fit_21_std_avg_22 AS (\n\tSELECT (SELECT AVG(\"fare_amount\") FROM block_train_split_mlinid7_10) AS avg_col_std_scal,(SELECT STDDEV_POP(\"fare_amount\") FROM block_train_split_mlinid7_10) AS std_dev_col_std_scal\n)"
+  },
+  {
+   "view": "block_stdscaler_mlinid13_23",
+   "op_id": 13,
+   "sql": "CREATE VIEW block_stdscaler_mlinid13_23 AS (\n\tSELECT \n\t\t\"VendorID\",\n\t\t((\"trip_distance\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) AS \"trip_distance\",\n\t\t\"RatecodeID\",\n\t\t((\"fare_amount\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) AS \"fare_amount\",\n\t\tyellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect \n\tFROM block_train_split_mlinid7_10\n)"
+  },
+  {
+   "view": "block_column_transformer_lvl0_24",
+   "op_id": null,
+   "sql": "CREATE VIEW block_column_transformer_lvl0_24 AS (\n\t\n\tSELECT \n\t\t\"VendorID_one_hot\" AS \"VendorID\",\n\t\t\"RatecodeID_one_hot\" AS \"RatecodeID\",\n\t\t((\"trip_distance\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) AS \"trip_distance\",\n\t\t((\"fare_amount\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) AS \"fare_amount\",\n\t\tyellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect \n\tFROM block_train_split_mlinid7_10, block_one_hot_fit_16_17, block_one_hot_fit_14_15\n\tWHERE\n\t\tblock_train_split_mlinid7_10.\"RatecodeID\" = block_one_hot_fit_16_17.\"RatecodeID\" AND \n\t\tblock_train_split_mlinid7_10.\"VendorID\" = block_one_hot_fit_14_15.\"VendorID\"\n)"
+  },
+  {
+   "view": "block_onehot_mlinid26_27",
+   "op_id": 26,
+   "sql": "CREATE VIEW block_onehot_mlinid26_27 AS (\n\tSELECT \n\t\t\"VendorID_one_hot\" AS \"VendorID\",\n\t\t\"trip_distance\",\n\t\t\"RatecodeID_one_hot\" AS \"RatecodeID\",\n\t\t\"fare_amount\",\n\t\tyellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect \n\tFROM block_one_hot_fit_14_15, block_one_hot_fit_16_17, block_test_split_mlinid7_11\n\tWHERE\n\t \tblock_test_split_mlinid7_11.\"VendorID\" = block_one_hot_fit_14_15.\"VendorID\" AND \n\t\tblock_test_split_mlinid7_11.\"RatecodeID\" = block_one_hot_fit_16_17.\"RatecodeID\"\n)"
+  },
+  {
+   "view": "block_stdscaler_mlinid28_29",
+   "op_id": 28,
+   "sql": "CREATE VIEW block_stdscaler_mlinid28_29 AS (\n\tSELECT \n\t\t\"VendorID\",\n\t\t((\"trip_distance\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) AS \"trip_distance\",\n\t\t\"RatecodeID\",\n\t\t((\"fare_amount\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) AS \"fare_amount\",\n\t\tyellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect \n\tFROM block_test_split_mlinid7_11\n)"
+  },
+  {
+   "view": "block_column_transformer_lvl0_30",
+   "op_id": null,
+   "sql": "CREATE VIEW block_column_transformer_lvl0_30 AS (\n\t\n\tSELECT \n\t\t\"VendorID_one_hot\" AS \"VendorID\",\n\t\t\"RatecodeID_one_hot\" AS \"RatecodeID\",\n\t\t((\"trip_distance\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_19_std_avg_20)) AS \"trip_distance\",\n\t\t((\"fare_amount\" - (SELECT avg_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) / (SELECT std_dev_col_std_scal FROM block_std_scalar_fit_21_std_avg_22)) AS \"fare_amount\",\n\t\tyellow_tripdata_202101_head_1_mlinid0_ctid, index_mlinspect \n\tFROM block_one_hot_fit_16_17, block_test_split_mlinid7_11, block_one_hot_fit_14_15\n\tWHERE\n\t\tblock_test_split_mlinid7_11.\"RatecodeID\" = block_one_hot_fit_16_17.\"RatecodeID\" AND \n\t\tblock_test_split_mlinid7_11.\"VendorID\" = block_one_hot_fit_14_15.\"VendorID\"\n)"
+  }
+ ],
+ "result_queries": [
+  "SELECT \"VendorID\", \"RatecodeID\", \"trip_distance\", \"fare_amount\" FROM block_column_transformer_lvl0_24 ORDER BY index_mlinspect",
+  "SELECT \"tipped\" FROM block_mlinid9_12 ORDER BY index_mlinspect",
+  "SELECT \"VendorID\", \"RatecodeID\", \"trip_distance\", \"fare_amount\" FROM block_column_transformer_lvl0_30 ORDER BY index_mlinspect",
+  "SELECT \"tipped\" FROM block_mlinid10_13 ORDER BY index_mlinspect"
+ ],
+ "steps": [
+  {
+   "op_id": 0,
+   "view": "yellow_tripdata_202101_head_1_mlinid0_ctid",
+   "operator": "Data Source",
+   "line": 9,
+   "label": "L9 Data Source: yellow_tripdata_202101_head.csv",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": null
+  },
+  {
+   "op_id": 1,
+   "view": "block_mlinid1_2",
+   "operator": "Projection",
+   "line": 10,
+   "label": "L10 Projection: to ['passenger_count']",
+   "columns": [
+    "passenger_count"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": "yellow_tripdata_202101_head_1_mlinid0_ctid"
+  },
+  {
+   "op_id": 3,
+   "view": "block_mlinid3_5",
+   "operator": "Selection",
+   "line": 10,
+   "label": "L10 Selection",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": null
+  },
+  {
+   "op_id": 4,
+   "view": "block_mlinid4_6",
+   "operator": "Projection",
+   "line": 11,
+   "label": "L11 Projection: to ['tip_amount']",
+   "columns": [
+    "tip_amount"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": "block_mlinid3_5"
+  },
+  {
+   "op_id": 6,
+   "view": "block_mlinid6_9",
+   "operator": "Projection (Modify)",
+   "line": 11,
+   "label": "L11 Projection (Modify): modifies ['tipped']",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": null
+  },
+  {
+   "op_id": 7,
+   "view": "block_train_split_mlinid7_10",
+   "operator": "Train Test Split",
+   "line": 13,
+   "label": "L13 Train Test Split: (Train Data)",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge",
+    "tipped"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": null
+  },
+  {
+   "op_id": 8,
+   "view": "block_test_split_mlinid7_11",
+   "operator": "Train Test Split",
+   "line": 13,
+   "label": "L13 Train Test Split: (Test Data)",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge",
+    "tipped"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": null
+  },
+  {
+   "op_id": 9,
+   "view": "block_mlinid9_12",
+   "operator": "Projection",
+   "line": 14,
+   "label": "L14 Projection: to ['tipped']",
+   "columns": [
+    "tipped"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": "block_mlinid9_12"
+  },
+  {
+   "op_id": 10,
+   "view": "block_mlinid10_13",
+   "operator": "Projection",
+   "line": 15,
+   "label": "L15 Projection: to ['tipped']",
+   "columns": [
+    "tipped"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": "block_test_split_mlinid7_11"
+  },
+  {
+   "op_id": 12,
+   "view": "block_onehot_mlinid12_18",
+   "operator": "Transformer",
+   "line": 18,
+   "label": "L18 Transformer: One-Hot Encoder",
+   "columns": [
+    "VendorID",
+    "trip_distance",
+    "RatecodeID",
+    "fare_amount"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": true,
+   "reuse_view": null
+  },
+  {
+   "op_id": 16,
+   "view": "block_column_transformer_lvl0_24",
+   "operator": "Train Data",
+   "line": 23,
+   "label": "L23 Train Data: Train Data",
+   "columns": [
+    "VendorID",
+    "RatecodeID",
+    "trip_distance",
+    "fare_amount"
+   ],
+   "tracking_cols": [
+    "yellow_tripdata_202101_head_1_mlinid0_ctid"
+   ],
+   "keep_previous": false,
+   "reuse_view": "block_column_transformer_lvl0_24"
+  }
+ ],
+ "dag": [
+  {
+   "op_id": 0,
+   "operator": "Data Source",
+   "function": "pandas.io.parsers.read_csv",
+   "line": 9,
+   "code_ref": [
+    9,
+    7,
+    9,
+    68
+   ],
+   "source_code": "pd.read_csv(\"yellow_tripdata_202101_head.csv\", na_values='?')",
+   "description": "yellow_tripdata_202101_head.csv",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge"
+   ],
+   "parents": []
+  },
+  {
+   "op_id": 1,
+   "operator": "Projection",
+   "function": "pandas.core.frame.__getitem__",
+   "line": 10,
+   "code_ref": [
+    10,
+    13,
+    10,
+    36
+   ],
+   "source_code": "taxi['passenger_count']",
+   "description": "to ['passenger_count']",
+   "columns": [
+    "passenger_count"
+   ],
+   "parents": [
+    0
+   ]
+  },
+  {
+   "op_id": 3,
+   "operator": "Selection",
+   "function": "pandas.core.frame.__getitem__",
+   "line": 10,
+   "code_ref": [
+    10,
+    7,
+    10,
+    43
+   ],
+   "source_code": "taxi[(taxi['passenger_count'] >= 1)]",
+   "description": "Select by Series: taxi[(taxi['passenger_count'] >= 1)]",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge"
+   ],
+   "parents": [
+    0
+   ]
+  },
+  {
+   "op_id": 4,
+   "operator": "Projection",
+   "function": "pandas.core.frame.__getitem__",
+   "line": 11,
+   "code_ref": [
+    11,
+    17,
+    11,
+    35
+   ],
+   "source_code": "taxi['tip_amount']",
+   "description": "to ['tip_amount']",
+   "columns": [
+    "tip_amount"
+   ],
+   "parents": [
+    3
+   ]
+  },
+  {
+   "op_id": 6,
+   "operator": "Projection (Modify)",
+   "function": "pandas.core.frame.__setitem__",
+   "line": 11,
+   "code_ref": [
+    11,
+    0,
+    11,
+    39
+   ],
+   "source_code": "taxi['tipped'] = taxi['tip_amount'] > 0",
+   "description": "modifies ['tipped']",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge",
+    "tipped"
+   ],
+   "parents": [
+    3
+   ]
+  },
+  {
+   "op_id": 7,
+   "operator": "Train Test Split",
+   "function": "sklearn.model_selection._split.train_test_split",
+   "line": 13,
+   "code_ref": [
+    13,
+    24,
+    13,
+    46
+   ],
+   "source_code": "train_test_split(taxi)",
+   "description": "(Train Data)",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge",
+    "tipped"
+   ],
+   "parents": [
+    6
+   ]
+  },
+  {
+   "op_id": 8,
+   "operator": "Train Test Split",
+   "function": "sklearn.model_selection._split.train_test_split",
+   "line": 13,
+   "code_ref": [
+    13,
+    24,
+    13,
+    46
+   ],
+   "source_code": "train_test_split(taxi)",
+   "description": "(Test Data)",
+   "columns": [
+    "VendorID",
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+    "passenger_count",
+    "trip_distance",
+    "RatecodeID",
+    "store_and_fwd_flag",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type",
+    "fare_amount",
+    "extra",
+    "mta_tax",
+    "tip_amount",
+    "tolls_amount",
+    "improvement_surcharge",
+    "total_amount",
+    "congestion_surcharge",
+    "tipped"
+   ],
+   "parents": [
+    6
+   ]
+  },
+  {
+   "op_id": 9,
+   "operator": "Projection",
+   "function": "pandas.core.frame.__getitem__",
+   "line": 14,
+   "code_ref": [
+    14,
+    15,
+    14,
+    35
+   ],
+   "source_code": "train_data['tipped']",
+   "description": "to ['tipped']",
+   "columns": [
+    "tipped"
+   ],
+   "parents": [
+    7
+   ]
+  },
+  {
+   "op_id": 10,
+   "operator": "Projection",
+   "function": "pandas.core.frame.__getitem__",
+   "line": 15,
+   "code_ref": [
+    15,
+    14,
+    15,
+    33
+   ],
+   "source_code": "test_data['tipped']",
+   "description": "to ['tipped']",
+   "columns": [
+    "tipped"
+   ],
+   "parents": [
+    8
+   ]
+  },
+  {
+   "op_id": 12,
+   "operator": "Transformer",
+   "function": "sklearn.preprocessing._encoders.OneHotEncoder",
+   "line": 18,
+   "code_ref": [
+    18,
+    20,
+    18,
+    58
+   ],
+   "source_code": "OneHotEncoder(handle_unknown='ignore')",
+   "description": "One-Hot Encoder",
+   "columns": [
+    "array"
+   ],
+   "parents": [
+    7
+   ]
+  },
+  {
+   "op_id": 14,
+   "operator": "Transformer",
+   "function": "sklearn.preprocessing._data.StandardScaler",
+   "line": 19,
+   "code_ref": [
+    19,
+    16,
+    19,
+    32
+   ],
+   "source_code": "StandardScaler()",
+   "description": "Standard Scaler",
+   "columns": [
+    "array"
+   ],
+   "parents": [
+    7
+   ]
+  },
+  {
+   "op_id": 15,
+   "operator": "Concatenation",
+   "function": "sklearn.compose._column_transformer.ColumnTransformer",
+   "line": 17,
+   "code_ref": [
+    17,
+    16,
+    20,
+    2
+   ],
+   "source_code": "ColumnTransformer(transformers=[\n    (\"categorical\", OneHotEncoder(handle_unknown='ignore'), ['VendorID', 'RatecodeID']),\n    (\"numeric\", StandardScaler(), ['trip_distance', 'fare_amount'])\n])",
+   "description": null,
+   "columns": [
+    "array"
+   ],
+   "parents": [
+    12,
+    14
+   ]
+  },
+  {
+   "op_id": 16,
+   "operator": "Train Data",
+   "function": "sklearn.linear_model._logistic.LogisticRegression",
+   "line": 23,
+   "code_ref": [
+    23,
+    19,
+    23,
+    39
+   ],
+   "source_code": "LogisticRegression()",
+   "description": "Train Data",
+   "columns": [
+    "array"
+   ],
+   "parents": [
+    15
+   ]
+  },
+  {
+   "op_id": 17,
+   "operator": "Train Labels",
+   "function": "sklearn.linear_model._logistic.LogisticRegression",
+   "line": 23,
+   "code_ref": [
+    23,
+    19,
+    23,
+    39
+   ],
+   "source_code": "LogisticRegression()",
+   "description": "Train Labels",
+   "columns": [
+    "array"
+   ],
+   "parents": [
+    9
+   ]
+  },
+  {
+   "op_id": 18,
+   "operator": "Estimator",
+   "function": "sklearn.linear_model._logistic.LogisticRegression",
+   "line": 23,
+   "code_ref": [
+    23,
+    19,
+    23,
+    39
+   ],
+   "source_code": "LogisticRegression()",
+   "description": "Logistic Regression",
+   "columns": [],
+   "parents": [
+    16,
+    17
+   ]
+  }
+ ],
+ "train_path": [
+  0,
+  3,
+  6,
+  7,
+  12,
+  14,
+  15,
+  16
+ ],
+ "transpile_ms": 813.8465881347656,
+ "created": "2026-12-08T11:37:57",
+ "reference": [
+  {
+   "line": 10,
+   "operator": "Selection",
+   "column": "passenger_count",
+   "min_relative_ratio_change": -1.0,
+   "acceptable": false
+  },
+  {
+   "line": 10,
+   "operator": "Selection",
+   "column": "payment_type",
+   "min_relative_ratio_change": -0.07039676050305654,
+   "acceptable": true
+  }
+ ],
+ "measurements": {
+  "machine": "Linux x86_64, 4 cores, Python 3.8.20",
+  "date": "2026-12-08T11:37:59",
+  "sensitive": [
+   "passenger_count",
+   "payment_type"
+  ],
+  "engines": {
+   "pandas": {
+    "view": {
+     "1": {
+      "pipeline": 220.87,
+      "inspection": 1623.99
+     },
+     "10": {
+      "pipeline": 1131.08,
+      "inspection": 11305.22
+     },
+     "100": {
+      "pipeline": 8695.79,
+      "inspection": 102437.44
+     }
+    },
+    "materialized": {
+     "1": {
+      "pipeline": 220.87,
+      "inspection": 1623.99
+     },
+     "10": {
+      "pipeline": 1131.08,
+      "inspection": 11305.22
+     },
+     "100": {
+      "pipeline": 8695.79,
+      "inspection": 102437.44
+     }
+    }
+   },
+   "duckdb": {
+    "view": {
+     "1": {
+      "load": 83.57,
+      "pipeline": 223.65,
+      "inspection": 71.76
+     },
+     "10": {
+      "load": 127.41,
+      "pipeline": 1376.01,
+      "inspection": 458.35
+     },
+     "100": {
+      "load": 1082.13,
+      "pipeline": 14081.72,
+      "inspection": 2093.2
+     }
+    },
+    "materialized": {
+     "1": {
+      "load": 85.07,
+      "pipeline": 182.34,
+      "inspection": 12.64
+     },
+     "10": {
+      "load": 118.9,
+      "pipeline": 901.07,
+      "inspection": 26.55
+     },
+     "100": {
+      "load": 1267.83,
+      "pipeline": 5041.49,
+      "inspection": 105.38
+     }
+    }
+   }
+  },
+  "columns": {
+   "columns": [
+    "passenger_count",
+    "trip_distance",
+    "PULocationID",
+    "DOLocationID",
+    "payment_type"
+   ],
+   "engines": {
+    "pandas": {
+     "view": {
+      "1": [
+       1189.46,
+       1035.75,
+       1198.4,
+       1371.51,
+       1349.03
+      ],
+      "10": [
+       9979.13,
+       10808.47,
+       12093.97,
+       12987.88,
+       14522.39
+      ],
+      "100": [
+       98152.46,
+       104936.32,
+       122531.48,
+       122002.56,
+       137598.73
+      ]
+     },
+     "materialized": {
+      "1": [
+       1189.46,
+       1035.75,
+       1198.4,
+       1371.51,
+       1349.03
+      ],
+      "10": [
+       9979.13,
+       10808.47,
+       12093.97,
+       12987.88,
+       14522.39
+      ],
+      "100": [
+       98152.46,
+       104936.32,
+       122531.48,
+       122002.56,
+       137598.73
+      ]
+     }
+    },
+    "duckdb": {
+     "view": {
+      "1": [
+       42.42,
+       99.63,
+       131.74,
+       171.11,
+       226.77
+      ],
+      "10": [
+       193.43,
+       388.44,
+       591.48,
+       883.08,
+       1067.77
+      ],
+      "100": [
+       1374.38,
+       2179.14,
+       3370.28,
+       5323.36,
+       5948.58
+      ]
+     },
+     "materialized": {
+      "1": [
+       6.92,
+       31.16,
+       28.45,
+       34.22,
+       40.11
+      ],
+      "10": [
+       16.17,
+       61.37,
+       77.52,
+       69.28,
+       90.27
+      ],
+      "100": [
+       66.76,
+       193.73,
+       254.53,
+       336.77,
+       409.88
+      ]
+     }
+    }
+   }
+  }
+ }
+}

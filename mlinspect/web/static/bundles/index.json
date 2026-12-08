@@ -23,6 +23,12 @@
    "title": "Adult (complex)",
    "description": "Nested scikit-learn pipeline on the adult income data with imputation of missing categorical values, one-hot encoding and standard scaling.",
    "file": "bundles/adult_complex.json"
+  },
+  {
+   "name": "taxi",
+   "title": "NYC Taxi",
+   "description": "Predict whether a yellow cab trip in New York is tipped. A selection keeps trips with passengers; the inspection runtime grows with the number of sensitive columns.",
+   "file": "bundles/taxi.json"
   }
  ]
 }
