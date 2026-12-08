@@ -430,7 +430,7 @@ def scaled_data_dir(name: str, scale: int) -> pathlib.Path:
                         for i in key_idx:
                             row[i] = f"{row[i]}_{rep}"
                         if has_index:
-                            row[0] = str(int(row[0]) + rep * 100000000)
+                            row[0] = str(int(row[0]) + rep * 10000000)  # stays within a 32-bit INTEGER up to x100
                     writer.writerow(row)
     return target
 
