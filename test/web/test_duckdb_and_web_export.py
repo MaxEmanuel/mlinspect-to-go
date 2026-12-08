@@ -3,6 +3,7 @@ Tests of the DuckDB backend and of the bundle export used by the web interface (
 """
 import os
 
+import pandas as pd
 import pytest
 
 from mlinspect import PipelineInspector
@@ -45,15 +46,18 @@ def test_duckdb_one_hot_macro():
 @export.isolated
 def _inspect(path, sensitive, to_sql, mode="VIEW", materialize=False):
     """ mlinspect keeps global state (patches, singleton): every run gets its own (forked) process. """
-    from example_pipelines.healthcare import custom_monkeypatching  # pylint: disable=import-outside-toplevel
-    builder = PipelineInspector.on_pipeline_from_py_file(path).add_custom_monkey_patching_module(custom_monkeypatching) \
-        .add_check(NoBiasIntroducedFor(sensitive))
+    builder = PipelineInspector.on_pipeline_from_py_file(path).add_check(NoBiasIntroducedFor(sensitive))
+    if "healthcare" in path:  # the healthcare pipeline's own patches need gensim and TensorFlow
+        from example_pipelines.healthcare import custom_monkeypatching  # pylint: disable=import-outside-toplevel
+        builder = builder.add_custom_monkey_patching_module(custom_monkeypatching)
     if to_sql:
         return _check_results(builder.execute_in_sql(dbms_connector=DuckDBConnector(), mode=mode,
                                                      materialize=materialize))
     return _check_results(builder.execute())
 
 
+@pytest.mark.skipif(int(pd.__version__.split(".")[0]) >= 2,
+                    reason="the original pandas backend of mlinspect (the reference) needs pandas 1.x, scikit-learn 0.23")
 @pytest.mark.parametrize("name,sensitive", PIPELINES)
 @pytest.mark.parametrize("mode,materialize", [("CTE", False), ("VIEW", False), ("VIEW", True)])
 def test_duckdb_backend_equals_pandas(name, sensitive, mode, materialize):

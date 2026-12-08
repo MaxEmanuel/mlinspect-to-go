@@ -1,40 +1,40 @@
-name: Lint and Test
+name: Test
 
-on: [ push, pull_request ]
+# Tests of the DuckDB backend, the bundle export and the in-browser transpiler of the web interface (test/web).
+#   legacy:  the library versions of mlinspect (pandas 1.2, scikit-learn 0.23): the SQL results are compared with
+#            the original pandas backend of mlinspect
+#   pyodide: the library versions that mlinspect uses in the browser (Pyodide 0.29: Python 3.13, pandas 2.3,
+#            scikit-learn 1.7, NumPy 2.2)
+# The healthcare comparison needs TensorFlow and gensim and is skipped.
+on:
+  push:
+    paths: [ "mlinspect/**", "example_pipelines/**", "test/**", ".github/workflows/build.yml" ]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
-  python:
+  test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: [ 3.9 ]
-
+        include:
+          - name: legacy
+            python: "3.8"
+            packages: >-
+              pandas==1.2.4 scikit-learn==0.23.2 numpy==1.19.5 networkx==2.5 gorilla==0.4.0 astmonkey==0.3.6
+              astpretty==2.0.0 astor more-itertools==8.6.0 duckdb "pyarrow<15" pytest
+          - name: pyodide
+            python: "3.13"
+            packages: >-
+              pandas==2.3.3 scikit-learn==1.7.0 numpy==2.2.5 networkx gorilla duckdb pyarrow pytest
+    name: test/web (${{ matrix.name }}, Python ${{ matrix.python }})
     steps:
-      - uses: actions/checkout@v2
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v2
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Setup Graphviz
-        uses: ts-graphviz/setup-graphviz@v1
-
-      - name: Cache dependencies
-        uses: actions/cache@v2
-        with:
-          path: ${{ env.pythonLocation }}
-          key: ${{ env.pythonLocation }}-${{ hashFiles('setup.py') }}-${{ hashFiles('requirements/requirements.txt') }}-${{ hashFiles('requirements/requirements.dev.txt') }}
-
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install --upgrade --upgrade-strategy eager ".[dev]"
-
-      - name: Unit Tests
-        run: python -m pytest
-
-      - name: Upload Coverage Report
-        uses: codecov/codecov-action@v1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
+          uv venv -p ${{ matrix.python }} .venv
+          uv pip install --python .venv/bin/python ${{ matrix.packages }}
+      - name: Run tests
+        run: PYTHONPATH=. .venv/bin/python -m pytest test/web -o addopts="" -p no:cacheprovider -q
