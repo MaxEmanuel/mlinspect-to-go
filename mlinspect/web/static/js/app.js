@@ -121,6 +121,9 @@ function debounce(fn, ms) {
 async function loadScenario(name) {
   const entry = state.scenarios.find((s) => s.name === name);
   const bundle = await fetch(entry.file).then((r) => r.json());
+  // a running pipeline (or transpilation) keeps using the current bundle until it has finished
+  while (state.busy) await new Promise((resolve) => { setTimeout(resolve, 50); });
+  state.rerun = false;
   history.replaceState(null, '', `?scenario=${name}`);
   setBundle(bundle, true);
   await runPipeline();
@@ -152,7 +155,11 @@ function setBundle(bundle, resetSensitive) {
 
 // ------------------------------------------------------------------------------------------------ execution
 async function runPipeline() {
-  if (!state.engine || !state.bundle || state.busy) return;
+  if (!state.engine || !state.bundle) return;
+  if (state.busy) { // e.g. scenario or data size changed during a run: run again afterwards
+    state.rerun = true;
+    return;
+  }
   const { engine, bundle } = state;
   setBusy(true, 'Running…');
   const timings = {};
@@ -179,6 +186,7 @@ async function runPipeline() {
     state.resultRows = resultRows;
     state.loaded = true;
     state.wasm[key()] = timings;
+    if ($('#status').classList.contains('error')) engineStatus(); // an earlier error is resolved
     await runInspection();
     await renderTable();
     if (sweepColumns().length && !state.sweep[key()]) await measureSweep(false);
@@ -194,6 +202,10 @@ async function runPipeline() {
     }
   } finally {
     setBusy(false);
+  }
+  if (state.rerun) {
+    state.rerun = false;
+    await runPipeline();
   }
 }
 
@@ -499,6 +511,10 @@ async function measureSweep(manageBusy = true) {
   } finally {
     btn.disabled = false;
     if (manageBusy) setBusy(false);
+  }
+  if (manageBusy && state.rerun) {
+    state.rerun = false;
+    await runPipeline();
   }
 }
 
