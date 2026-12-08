@@ -46,7 +46,7 @@ const state = {
   uploads: new Map(), // CSV files added by the user: name -> {file, url}
   sweep: {}, // `${scenario}|${mode}|${scale}` -> inspection ms with the first 1, 2, ... sweep columns (this browser)
   liveSweep: {}, // engine -> mode -> scale -> [ms] (measured by the server)
-  sweepScale: 'linear',
+  sweepScale: 'log', // the engines differ by orders of magnitude
 };
 
 // mlinspect itself (Python) runs in a web worker with Pyodide; started on first use

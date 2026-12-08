@@ -299,7 +299,7 @@ export function runtimeChart(container, rows, { phases }) {
  * columns: the sensitive columns in the order they are added; series: [{label, color, values: [ms | null], note}]
  * (values[k] = runtime with the first k + 1 columns).
  */
-export function sweepChart(container, columns, series, { scale = 'linear', onScale } = {}) {
+export function sweepChart(container, columns, series, { scale = 'log', onScale } = {}) {
   container.innerHTML = '';
   const head = document.createElement('div');
   head.className = 'viz-head';
@@ -317,8 +317,8 @@ export function sweepChart(container, columns, series, { scale = 'linear', onSca
     return;
   }
   const W = Math.max(container.clientWidth || 360, 300);
-  const H = 210;
-  const m = { top: 14, right: 16, bottom: 44, left: 54 };
+  const H = 220;
+  const m = { top: 14, right: 16, bottom: 54, left: 54 };
   const iw = W - m.left - m.right;
   const ih = H - m.top - m.bottom;
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', height: H, class: 'viz', role: 'img',
@@ -344,11 +344,18 @@ export function sweepChart(container, columns, series, { scale = 'linear', onSca
     const t = el('text', { x: m.left - 6, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, svg);
     t.textContent = fmtMs(v);
   });
+  // column names in two staggered rows, the outer ones anchored inwards, truncated to the space they have
+  const band0 = n === 1 ? iw : iw / (n - 1);
+  const chars = Math.max(4, Math.floor((band0 * 1.3) / 6.4));
   columns.forEach((c, i) => {
     const t = el('text', { x: x(i), y: H - m.bottom + 16, class: 'tick', 'text-anchor': 'middle' }, svg);
     t.textContent = String(i + 1);
-    const t2 = el('text', { x: x(i), y: H - m.bottom + 30, class: 'tick minor', 'text-anchor': 'middle' }, svg);
-    t2.textContent = `+${c.length > 12 ? `${c.slice(0, 11)}…` : c}`;
+    const anchor = n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle';
+    const t2 = el('text', { x: x(i) + (anchor === 'start' ? -4 : anchor === 'end' ? 4 : 0), y: H - m.bottom + 29 + (i % 2) * 12,
+      class: 'tick minor', 'text-anchor': anchor }, svg);
+    t2.textContent = `+${c.length > chars ? `${c.slice(0, chars - 1)}…` : c}`;
+    const title = el('title', {}, t2);
+    title.textContent = c;
   });
   for (const s of visible) {
     const pts = s.values.map((v, i) => [i, v]).filter(([, v]) => v !== null && v !== undefined);
