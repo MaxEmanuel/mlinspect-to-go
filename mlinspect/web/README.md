@@ -20,7 +20,8 @@ inspect it without any server. No data leaves the machine.
   mlinspect-SQL,
 * **Edit / Add CSV… / Transpile & run**: change the pipeline or write a new one over your own CSV files; mlinspect
   transpiles it in the browser (first use loads Python, pandas and scikit-learn, about 40 MB, once),
-* **top**: scenario, execution mode (lazy views vs. materialized intermediate results, as in mlinspect-SQL), data
+* **top**: scenario, execution mode (the four modes of mlinspect-SQL: one view per operator or one WITH clause of
+  CTEs per query, each lazy or materialized; the generated SQL follows the mode), data
   size (×1/×10/×100, the CSV files are replicated in SQL) and the threshold of the check.
 
 ## Run it

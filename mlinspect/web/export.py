@@ -445,6 +445,61 @@ def materialize_statement(sql: str) -> str:
     return re.sub(r"^\s*CREATE\s+VIEW", "CREATE TABLE", sql, count=1, flags=re.I)
 
 
+# The four execution modes of mlinspect-SQL: {views, CTEs} x {lazy, materialized} (as static/js/dialect.js)
+MODES = ("view", "materialized", "cte", "cte_materialized")
+VIEW_RE = re.compile(r"^\s*CREATE\s+VIEW\s+([\w\"]+)\s+AS\s+(.*?)\s*;?\s*$", re.S | re.I)
+
+
+def _parenthesized(body: str) -> str:
+    if body.startswith("("):
+        depth = 0
+        for i, char in enumerate(body):
+            depth += char == "("
+            depth -= char == ")"
+            if depth == 0:
+                return body if i == len(body) - 1 else f"({body})"
+    return f"({body})"
+
+
+class CteResolver:
+    """
+    CTE modes: every query gets a WITH clause with the operators (the views of the bundle) it depends on, transitively
+    and in pipeline order; materialized: `name AS MATERIALIZED (...)` (PostgreSQL 12+, DuckDB). Port of the
+    JavaScript class in static/js/dialect.js -- keep both in sync.
+    """
+
+    def __init__(self, statements: List[str], materialized: bool):
+        self.materialized = materialized
+        self.ctes = []
+        for sql in statements:
+            match = VIEW_RE.match(sql)
+            if not match:
+                raise ValueError(f"not a CREATE VIEW statement: {sql[:80]}")
+            self.ctes.append((match.group(1), _parenthesized(match.group(2))))
+        self.patterns = [re.compile(r'(?<![\w"])' + re.escape(name.strip('"')) + r'(?![\w"])') for name, _ in self.ctes]
+        self.deps = [self.referenced(body, i) for i, (_, body) in enumerate(self.ctes)]
+
+    def referenced(self, sql: str, limit: Optional[int] = None) -> List[int]:
+        return [j for j in range(len(self.ctes) if limit is None else limit) if self.patterns[j].search(sql)]
+
+    def definition(self, i: int) -> str:
+        name, body = self.ctes[i]
+        return f"{name} AS {'MATERIALIZED ' if self.materialized else ''}{body}"
+
+    def wrap(self, sql: str) -> str:
+        needed, todo = set(), self.referenced(sql)
+        while todo:
+            j = todo.pop()
+            if j not in needed:
+                needed.add(j)
+                todo += self.deps[j]
+        if not needed:
+            return sql
+        defs = ",\n".join(self.definition(j) for j in sorted(needed))
+        outer = re.match(r"^\s*WITH\s+", sql, re.I)
+        return f"WITH {defs},\n{sql[outer.end():]}" if outer else f"WITH {defs}\n{sql}"
+
+
 def replay_sql(bundle: dict, engine: str, scale: int, sensitive: List[str], dsn: Optional[str] = None,
                mode: str = "view") -> dict:
     """
@@ -514,14 +569,20 @@ def replay_sql(bundle: dict, engine: str, scale: int, sensitive: List[str], dsn:
         for source in bundle["sources"]:
             load(source)
         timings["load"] = (time.time() - t_0) * 1000
+        if mode not in MODES:
+            raise ValueError(f"unknown mode {mode}")
+        ctes = CteResolver([stmt["sql"] for stmt in bundle["statements"]], mode == "cte_materialized") \
+            if mode.startswith("cte") else None
+        query = ctes.wrap if ctes else (lambda sql: sql)
         t_0 = time.time()
-        for stmt in bundle["statements"]:
-            execute(materialize_statement(stmt["sql"]) if mode == "materialized" else stmt["sql"])
-        for query in bundle["result_queries"]:
-            fetch_result(query)
+        if not ctes:  # CTE modes: no objects, every query carries the operators it depends on
+            for stmt in bundle["statements"]:
+                execute(materialize_statement(stmt["sql"]) if mode == "materialized" else stmt["sql"])
+        for result_query in bundle["result_queries"]:
+            fetch_result(query(result_query))
         timings["pipeline"] = (time.time() - t_0) * 1000
         t_0 = time.time()
-        hists = web_inspection.compute_histograms(bundle, sensitive, execute)
+        hists = web_inspection.compute_histograms(bundle, sensitive, lambda sql: execute(query(sql)))
         timings["inspection"] = (time.time() - t_0) * 1000
     finally:
         close()
@@ -551,7 +612,7 @@ def measure_pandas(name: str, code: str, scale: int, sensitive: List[str]) -> di
 
 
 def measure(bundle: dict, scales: List[int], engines: List[str], dsns: Dict[str, str],
-            sensitive: Optional[List[str]] = None, verbose=True, modes=("view", "materialized")) -> dict:
+            sensitive: Optional[List[str]] = None, verbose=True, modes=MODES) -> dict:
     """
     Returns {"engines": {engine: {mode: {scale: {phase: ms}}}}}. pandas has no SQL mode; it is stored under every
     mode to simplify the lookup in the browser.
@@ -581,7 +642,7 @@ def measure(bundle: dict, scales: List[int], engines: List[str], dsns: Dict[str,
 
 
 def measure_columns(bundle: dict, scales: List[int], engines: List[str], dsns: Dict[str, str],
-                    columns: Optional[List[str]] = None, verbose=True, modes=("view", "materialized")) -> dict:
+                    columns: Optional[List[str]] = None, verbose=True, modes=MODES) -> dict:
     """
     Inspection runtime depending on the number of sensitive columns: the inspection runs with the first 1, 2, ...,
     n of `columns` (default: the scenario's column_sweep). Returns {"columns": [...], "engines": {engine: {mode:

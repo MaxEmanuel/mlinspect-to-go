@@ -107,6 +107,18 @@ def test_scaled_replay_keeps_ratios():
     assert compared >= 3
 
 
+@pytest.mark.parametrize("name", ["healthcare", "compas", "taxi"])
+def test_execution_modes_agree(name):
+    """ The four execution modes ({views, CTEs} x {lazy, materialized}) compute the same histograms. """
+    bundle = export.build_bundle(name, with_reference=False)
+    results = {mode: export.replay_sql(bundle, "duckdb", 1, bundle["default_sensitive"], mode=mode)["histograms"]
+               for mode in export.MODES}
+    for mode in export.MODES[1:]:
+        assert results[mode] == results["view"], mode
+    query = export.CteResolver([s["sql"] for s in bundle["statements"]], True).wrap(bundle["result_queries"][0])
+    assert query.startswith("WITH ") and " AS MATERIALIZED (" in query
+
+
 def test_column_sweep_measurement():
     """ Taxi: the inspection runtime for the first 1, 2, ..., 5 sensitive columns (runtime experiment). """
     bundle = export.build_bundle("taxi", with_reference=False)

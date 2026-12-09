@@ -1,6 +1,6 @@
 // mlinspect to go -- in-browser inspection of ML pipelines with DuckDB-WASM.
 import { initDuckDB } from './duckdb.js';
-import { COMPAT_MACROS, loadStatements, materialize, toDuckDB } from './dialect.js';
+import { COMPAT_MACROS, CteResolver, MODES, loadStatements, materialize, toDuckDB } from './dialect.js';
 import { computeHistograms, evaluate } from './inspection.js';
 import { ColorRegistry, SERIES, fmtMs, ratioChart, runtimeChart, sweepChart } from './charts.js';
 import { CodeView, highlightPython, highlightSql as sqlToHtml } from './code.js';
@@ -94,7 +94,7 @@ async function main() {
 
 function bindControls() {
   $('#scenario').addEventListener('change', (e) => loadScenario(e.target.value));
-  $('#mode').addEventListener('change', (e) => { state.mode = e.target.value; runPipeline(); });
+  $('#mode').addEventListener('change', (e) => { state.mode = e.target.value; renderSql(); runPipeline(); });
   $('#scale').addEventListener('change', (e) => { state.scale = Number(e.target.value); runPipeline(); });
   $('#threshold').addEventListener('change', (e) => {
     state.threshold = Number(e.target.value);
@@ -173,13 +173,12 @@ async function runPipeline() {
     }
     timings.load = performance.now() - t0;
     t0 = performance.now();
-    for (const stmt of bundle.statements) {
-      const sql = toDuckDB(stmt.sql);
-      await engine.exec(state.mode === 'materialized' ? materialize(sql) : sql);
+    if (!MODES[state.mode].cte) { // CTE modes: no objects, every query carries the operators it needs
+      for (const stmt of bundle.statements) await engine.exec(pipelineSql(stmt));
     }
     let resultRows = 0;
     for (const q of bundle.result_queries) {
-      const table = await engine.conn.query(toDuckDB(q)); // Arrow table, as handed over to the ML library
+      const table = await engine.conn.query(withCtes(toDuckDB(q))); // Arrow table, as handed over to the ML library
       resultRows += table.numRows;
     }
     timings.pipeline = performance.now() - t0;
@@ -215,7 +214,7 @@ async function runInspection() {
   if (!state.loaded) return;
   const t0 = performance.now();
   const { histograms, queries } = await computeHistograms(state.bundle, [...state.sensitive],
-    (sql) => state.engine.query(sql));
+    (sql) => state.engine.query(withCtes(sql)));
   state.histograms = histograms;
   state.queries = queries;
   const timings = state.wasm[key()] || {};
@@ -352,12 +351,13 @@ async function renderTable() {
   } else {
     const step = bundle.steps.find((s) => s.op_id === state.tableTab.id);
     relation = step.view;
-    caption = `<b>${esc(step.label)}</b> · ${state.mode === 'materialized' ? 'table' : 'view'} <code>${esc(step.view)}</code>`;
+    caption = `<b>${esc(step.label)}</b> · ${MODES[state.mode].cte ? 'CTE' : MODES[state.mode].materialized ? 'table' : 'view'}`
+      + ` <code>${esc(step.view)}</code>`;
   }
   const allSourceCols = new Set(bundle.sources.flatMap((s) => s.columns));
   const [count, data] = await Promise.all([
-    state.engine.query(`SELECT COUNT(*) FROM ${relation}`),
-    state.engine.query(`SELECT * FROM ${relation} LIMIT ${PREVIEW_ROWS}`),
+    state.engine.query(withCtes(`SELECT COUNT(*) FROM ${relation}`)),
+    state.engine.query(withCtes(`SELECT * FROM ${relation} LIMIT ${PREVIEW_ROWS}`)),
   ]);
   const n = count.rows[0][0];
   $('#table-meta').innerHTML = `${caption} · ${n.toLocaleString()} rows${n > PREVIEW_ROWS ? ` (first ${PREVIEW_ROWS} shown)` : ''}`;
@@ -414,19 +414,49 @@ function renderSql() {
   const blocks = [];
   blocks.push(`<div class="sql-comment">-- ${esc(bundle.title)}: transpiled by mlinspect-SQL in ${fmtMs(bundle.transpile_ms || 0)}`
     + `${bundle.transpiled_in === 'browser' ? ` in this browser (Python ${esc(bundle.transpile_stats?.python || '')}, Pyodide)` : ''}, `
-    + 'shown in the DuckDB dialect (rewritten on the fly from PostgreSQL)</div>');
+    + 'shown in the DuckDB dialect (rewritten on the fly from PostgreSQL)</div>'
+    + `<div class="sql-comment">-- ${({
+      view: 'views: every query re-evaluates the views it depends on (lazy evaluation)',
+      materialized: 'materialized views: every intermediate result is computed once and stored as a table',
+      cte: 'CTEs: one WITH clause, every query is prefixed with the CTEs it depends on and evaluates them',
+      cte_materialized: 'materialized CTEs: as CTEs, but each CTE is computed once per query (AS MATERIALIZED)',
+    })[state.mode]}</div>`);
   for (const source of bundle.sources) {
     blocks.push(`<div class="sql-block" data-view="${source.view}"><div class="sql-comment">-- L${source.line} read_csv: ${esc(source.file)}</div>`
       + `${loadStatements(source, 1).map((s) => sqlToHtml(s) + ';').join('\n')}</div>`);
   }
-  for (const stmt of bundle.statements) {
+  const ctes = MODES[state.mode].cte ? cteResolver() : null;
+  bundle.statements.forEach((stmt, i) => {
     const step = lines.get(stmt.view);
     const comment = step ? `<div class="sql-comment">-- ${esc(step.label)}</div>` : '';
-    blocks.push(`<div class="sql-block" data-view="${stmt.view}">${comment}${sqlToHtml(toDuckDB(stmt.sql))};</div>`);
-  }
-  blocks.push('<div class="sql-comment">-- results handed over to scikit-learn</div>');
+    const sql = ctes ? `${i === 0 ? 'WITH ' : ''}${ctes.definition(i)}${i < bundle.statements.length - 1 ? ',' : ''}`
+      : `${pipelineSql(stmt)};`;
+    blocks.push(`<div class="sql-block" data-view="${stmt.view}">${comment}${sqlToHtml(sql)}</div>`);
+  });
+  blocks.push(`<div class="sql-comment">-- results handed over to scikit-learn${ctes
+    ? ' (each query is prefixed with the part of the WITH clause above that it depends on)' : ''}</div>`);
   for (const q of bundle.result_queries) blocks.push(`<div class="sql-block">${sqlToHtml(toDuckDB(q))};</div>`);
   $('#sql').innerHTML = blocks.join('');
+}
+
+/** The pipeline as CTEs (CTE modes), built once per bundle and mode. */
+const cteCache = new WeakMap(); // bundle -> mode -> CteResolver
+function cteResolver() {
+  if (!cteCache.has(state.bundle)) cteCache.set(state.bundle, {});
+  const cache = cteCache.get(state.bundle);
+  cache[state.mode] ??= new CteResolver(state.bundle.statements.map((s) => toDuckDB(s.sql)), MODES[state.mode].materialized);
+  return cache[state.mode];
+}
+
+/** A query on the pipeline's intermediate results: in the CTE modes with the WITH clause of the operators it uses. */
+function withCtes(sql) {
+  return MODES[state.mode].cte ? cteResolver().wrap(sql) : sql;
+}
+
+/** One pipeline statement as executed: DuckDB dialect, a table instead of a view in materialized mode. */
+function pipelineSql(stmt) {
+  const sql = toDuckDB(stmt.sql);
+  return MODES[state.mode].materialized ? materialize(sql) : sql;
 }
 
 function highlightSql(view) {
@@ -476,7 +506,7 @@ function renderRuntime() {
         : (e.key === 'umbra' || e.key === 'postgresql' ? 'no measurement (start the server with --' + (e.key === 'umbra' ? 'umbra' : 'postgres') + ')' : 'no measurement') });
   }
   runtimeChart($('#runtime-chart'), rows, { phases: PHASES });
-  $('#runtime-note').textContent = `${state.mode === 'materialized' ? 'Materialized intermediate results' : 'Views (lazy evaluation)'}, `
+  $('#runtime-note').textContent = `Execution with ${MODES[state.mode].label}, `
     + `data ×${state.scale}. Native engines replay the same SQL (pandas: original mlinspect).`;
 }
 
@@ -498,7 +528,7 @@ async function measureSweep(manageBusy = true) {
       const runs = [];
       for (let r = 0; r < 3; r += 1) {
         const t0 = performance.now();
-        await computeHistograms(state.bundle, columns.slice(0, k), (sql) => state.engine.query(sql));
+        await computeHistograms(state.bundle, columns.slice(0, k), (sql) => state.engine.query(withCtes(sql)));
         runs.push(performance.now() - t0);
       }
       runtimes.push(runs.sort((a, b) => a - b)[1]);
@@ -536,7 +566,7 @@ function renderSweep() {
   sweepChart($('#sweep-chart'), columns, series, { scale: state.sweepScale,
     onScale: (v) => { state.sweepScale = v; renderSweep(); } });
   const m = state.bundle.measurements;
-  $('#sweep-note').textContent = `${state.mode === 'materialized' ? 'Materialized' : 'Views'}, data ×${state.scale}: `
+  $('#sweep-note').textContent = `${MODES[state.mode].label[0].toUpperCase()}${MODES[state.mode].label.slice(1)}, data ×${state.scale}: `
     + 'histograms of the first k columns along the training data lineage; the browser takes the median of three runs'
     + `${pre ? `, native engines pre-measured on ${m.machine} (${m.date.slice(0, 10)})` : ''}`
     + '. pandas: overhead of the original mlinspect.';

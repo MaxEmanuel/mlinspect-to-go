@@ -19,8 +19,9 @@
   </div>
   <div class="controls">
     <label>Scenario <select id="scenario"></select></label>
-    <label title="Views are evaluated lazily for every query; materialized intermediate results are computed once">Execution
-      <select id="mode"><option value="materialized" selected>materialized</option><option value="view">views</option></select></label>
+    <label title="The execution modes of mlinspect-SQL: one view per operator or one WITH clause (CTEs) per query; lazy or materialized intermediate results">Execution
+      <select id="mode"><option value="materialized" selected>materialized views</option><option value="view">views</option>
+        <option value="cte_materialized">materialized CTEs</option><option value="cte">CTEs</option></select></label>
     <label title="The input CSVs are replicated (join keys are kept unique)">Data size
       <select id="scale"><option value="1">×1</option><option value="10">×10</option><option value="100">×100</option></select></label>
     <label title="NoBiasIntroducedFor: minimal allowed relative change of a group's ratio">Threshold
