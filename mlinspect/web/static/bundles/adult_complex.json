@@ -677,6 +677,34 @@
       "pipeline": 45638.4,
       "inspection": 86279.22
      }
+    },
+    "cte": {
+     "1": {
+      "pipeline": 435.74,
+      "inspection": 2826.82
+     },
+     "10": {
+      "pipeline": 3748.32,
+      "inspection": 11026.32
+     },
+     "100": {
+      "pipeline": 45638.4,
+      "inspection": 86279.22
+     }
+    },
+    "cte_materialized": {
+     "1": {
+      "pipeline": 435.74,
+      "inspection": 2826.82
+     },
+     "10": {
+      "pipeline": 3748.32,
+      "inspection": 11026.32
+     },
+     "100": {
+      "pipeline": 45638.4,
+      "inspection": 86279.22
+     }
     }
    },
    "duckdb": {
@@ -713,6 +741,40 @@
       "pipeline": 6578.46,
       "inspection": 427.4
      }
+    },
+    "cte": {
+     "1": {
+      "load": 153.59,
+      "pipeline": 116.97,
+      "inspection": 33.88
+     },
+     "10": {
+      "load": 256.59,
+      "pipeline": 671.23,
+      "inspection": 120.37
+     },
+     "100": {
+      "load": 1702.23,
+      "pipeline": 5896.81,
+      "inspection": 650.4
+     }
+    },
+    "cte_materialized": {
+     "1": {
+      "load": 172.3,
+      "pipeline": 90.43,
+      "inspection": 59.19
+     },
+     "10": {
+      "load": 269.46,
+      "pipeline": 682.58,
+      "inspection": 282.89
+     },
+     "100": {
+      "load": 1893.73,
+      "pipeline": 5995.06,
+      "inspection": 2021.2
+     }
     }
    },
    "postgresql": {
@@ -748,6 +810,40 @@
       "load": 7273.3,
       "pipeline": 54719.45,
       "inspection": 3510.51
+     }
+    },
+    "cte": {
+     "1": {
+      "load": 73.2,
+      "pipeline": 328.8,
+      "inspection": 147.32
+     },
+     "10": {
+      "load": 789.89,
+      "pipeline": 4214.91,
+      "inspection": 1487.75
+     },
+     "100": {
+      "load": 7258.05,
+      "pipeline": 38178.63,
+      "inspection": 13105.86
+     }
+    },
+    "cte_materialized": {
+     "1": {
+      "load": 83.91,
+      "pipeline": 388.39,
+      "inspection": 202.94
+     },
+     "10": {
+      "load": 733.79,
+      "pipeline": 4638.33,
+      "inspection": 2048.97
+     },
+     "100": {
+      "load": 7175.0,
+      "pipeline": 41485.17,
+      "inspection": 18405.13
      }
     }
    }
