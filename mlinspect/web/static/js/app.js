@@ -15,7 +15,7 @@ const ENGINES = [
 ];
 const PHASES = [
   { key: 'load', label: 'load CSV' },
-  { key: 'pipeline', label: 'pipeline (views + results)' },
+  { key: 'pipeline', label: 'pipeline (SQL + results)' },
   { key: 'inspection', label: 'inspection' },
 ];
 const PREVIEW_ROWS = 200;
