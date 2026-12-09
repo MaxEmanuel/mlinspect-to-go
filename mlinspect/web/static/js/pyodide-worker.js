@@ -90,10 +90,25 @@ async function initPyodide() {
   const { loadPyodide } = await import(`${indexURL}pyodide.mjs`);
   pyodide = await loadPyodide({ indexURL });
   progress('Loading pandas and scikit-learn…');
-  await pyodide.loadPackage(['pandas', 'scikit-learn'], { messageCallback: () => {} });
   // networkx without its (optional, large) matplotlib dependency: load the wheel directly
   const lock = await fetch(`${indexURL}pyodide-lock.json`).then((r) => r.json());
-  await pyodide.loadPackage(`${indexURL}${lock.packages.networkx.file_name}`, { messageCallback: () => {} });
+  const packages = ['pandas', 'scikit-learn', `${indexURL}${lock.packages.networkx.file_name}`];
+  // loadPackage does not throw when a download fails (it only reports it): check the imports, retry once
+  const errors = [];
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    errors.length = 0;
+    await pyodide.loadPackage(packages, { messageCallback: () => {}, errorCallback: (m) => errors.push(m) });
+    try {
+      pyodide.runPython('import pandas, sklearn, networkx');
+      break;
+    } catch (e) {
+      if (attempt === 2) {
+        throw new Error(`pandas/scikit-learn could not be loaded from ${info.pyodideSource === 'vendored' ? 'this site' : 'jsDelivr'}`
+          + ` (${errors.slice(-3).join('; ') || String(e.message || e).split('\n').slice(-2).join(' ')}). Reload the page to try again.`);
+      }
+      progress('Loading pandas and scikit-learn (second attempt)…');
+    }
+  }
   progress('Loading mlinspect…');
   const res = await fetch(`${BASE}py/mlinspect.zip`, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`py/mlinspect.zip: ${res.status} (serve the app with mlinspect.web.server or build the static site)`);
