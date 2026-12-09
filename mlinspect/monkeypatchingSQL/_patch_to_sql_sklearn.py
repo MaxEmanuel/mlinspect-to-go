@@ -1464,7 +1464,8 @@ class SklearnLogisticRegressionPatching:
         operator_context = OperatorContext(OperatorType.ESTIMATOR, function_info)
         input_dfs = [data_backend_result.annotated_dfobject, label_backend_result.annotated_dfobject]
         input_infos = SklearnBackend.before_call(operator_context, input_dfs)
-        original(self, train_data_result, train_labels_result, *args[2:], **kwargs)
+        # no fit on the sample (train_data_result: the pandas run on the first rows only, possibly a single class):
+        # the model is fitted on the data from the DBMS below, as for the other estimators
         estimator_backend_result = SklearnBackend.after_call(operator_context,
                                                              input_infos,
                                                              None)

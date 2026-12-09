@@ -119,6 +119,17 @@ def test_execution_modes_agree(name):
     assert query.startswith("WITH ") and " AS MATERIALIZED (" in query
 
 
+def test_model_is_fitted_on_the_dbms_data():
+    """
+    The estimator is fitted on the data from the DBMS, not on the pandas sample (the first rows): with this selection
+    the sample contains only tipped trips, the full data both classes (LogisticRegression rejects a single class).
+    """
+    meta = export.SCENARIOS["taxi"]
+    code = meta["code"].read_text().replace("taxi['passenger_count'] >= 1", "taxi['passenger_count'] >= 2")
+    bundle = export.transpile(code, meta["data_dir"], name="taxi", meta=meta)
+    assert any(step["operator"] == "Train Data" for step in bundle["steps"])
+
+
 def test_column_sweep_measurement():
     """ Taxi: the inspection runtime for the first 1, 2, ..., 5 sensitive columns (runtime experiment). """
     bundle = export.build_bundle("taxi", with_reference=False)
